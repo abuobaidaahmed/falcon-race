@@ -57,7 +57,7 @@ body.tilt #bl,body.tilt #br{display:none!important}
 <button class="tb" id="bg" aria-label="بنزين">▲</button><button class="tb" id="bb" aria-label="فرامل">▼</button>
 <button class="tb" id="bn" aria-label="نيترو">🔥</button>
 <div id="menu">
-  <div><h1>سباق <span>الصقر 500</span></h1><p>حلبة طويلة · لفتان · ١١ منافساً · LUMIX AI · 🔥 v4</p></div>
+  <div><h1>سباق <span>الصقر 500</span></h1><p>حلبة طويلة · لفتان · ١١ منافساً · LUMIX AI · 🔥 v5</p></div>
   <div>
     <div id="keys" dir="ltr">
       <div><kbd>↑</kbd> <kbd>W</kbd> Throttle</div>
@@ -256,26 +256,64 @@ const player=makeCar(0xeef0f2,'77',true);scene.add(player);
 const shell=new THREE.Group(),shadow=player.children[player.children.length-1];
 player.children.filter(c=>c!==shadow&&!c.children.length).forEach(c=>shell.add(c));player.add(shell);
 let lean=0;
-/* exhaust flames and sparks, stronger with speed */
-const flameGeo=new THREE.ConeGeometry(1,1,10,1,true);flameGeo.translate(0,.5,0);flameGeo.rotateX(-Math.PI/2);
-const flameMat=(c,o)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false,side:THREE.DoubleSide});
-const outerM=flameMat(0xff6a00,.8),coreM=flameMat(0xffe680,.95);
-const flames=[-.22,.22].map(x=>{const g=new THREE.Group(),o=new THREE.Mesh(flameGeo,outerM),c=new THREE.Mesh(flameGeo,coreM);
-  o.scale.set(.17,.17,1);c.scale.set(.085,.085,.62);g.add(o,c);g.position.set(x,.56,-2.34);g.visible=false;shell.add(g);return g;});
-const SP=140,spPos=new Float32Array(SP*3).fill(-99),spVel=[...Array(SP)].map(()=>({x:0,y:0,z:0,life:0}));
+/* exhaust fire: soft noisy particles (hot core, orange tongues, dark tips) and spark streaks */
+const FN=520,fPos=new Float32Array(FN*3),fData=new Float32Array(FN*3),fP=[...Array(FN)].map(()=>({age:1,life:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,sz:0}));
+const fGeo=new THREE.BufferGeometry();
+fGeo.setAttribute('position',new THREE.BufferAttribute(fPos,3));fGeo.setAttribute('d',new THREE.BufferAttribute(fData,3));
+const fireMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+  blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
+  uniforms:{time:{value:0},blue:{value:0},px:{value:600}},
+  vertexShader:`attribute vec3 d;uniform float px;varying vec3 v;
+    void main(){v=d;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=d.y*px/max(.5,-m.z);}`,
+  fragmentShader:`precision mediump float;uniform float time,blue;varying vec3 v;
+    float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+    void main(){
+      float t=v.x;if(t>=1.)discard;
+      vec2 q=gl_PointCoord-.5;
+      vec2 u=q*4.+vec2(v.z*17.,v.z*9.+time*7.);
+      float k=n(u)*.65+n(u*2.3)*.35;
+      float a=smoothstep(.5,.06,length(q)+(k-.5)*.42);
+      vec3 c0=mix(vec3(1.,.97,.86),vec3(.93,.98,1.),blue),c1=mix(vec3(1.,.72,.16),vec3(.28,.78,1.),blue),
+           c2=mix(vec3(.98,.32,.02),vec3(.08,.3,1.),blue),c3=mix(vec3(.42,.05,.0),vec3(.2,.04,.55),blue);
+      vec3 c=t<.18?mix(c0,c1,t/.18):t<.55?mix(c1,c2,(t-.18)/.37):mix(c2,c3,(t-.55)/.45);
+      a*=1.-smoothstep(.45,1.,t);
+      gl_FragColor=vec4(c*a*(1.25-.5*t),a*mix(.22,.6,smoothstep(0.,.5,t)));
+    }`});
+const fire=new THREE.Points(fGeo,fireMat);fire.frustumCulled=false;fire.renderOrder=3;shell.add(fire);
+const SP=70,spPos=new Float32Array(SP*6).fill(-99),spVel=[...Array(SP)].map(()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,life:0}));
 const spGeo=new THREE.BufferGeometry();spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));
-const sparks=new THREE.Points(spGeo,new THREE.PointsMaterial({color:0xffb52e,size:.17}));sparks.frustumCulled=false;player.add(sparks);
+const sparks=new THREE.LineSegments(spGeo,new THREE.LineBasicMaterial({color:0xffc45a,transparent:true,opacity:.9,depthWrite:false}));sparks.frustumCulled=false;shell.add(sparks);
+let fAcc=0,fNext=0,spAcc=0;
 function exhaust(dt){
   const kmh=Math.abs(st.v)*3.6,live=st.mode==='play'||st.mode==='end'||st.mode==='pause';
   let power=live?Math.max(0,Math.min(1,(kmh-120)/260)):0;if(live&&power>0)power+=.25;if(live&&st.boost)power=1.8;
-  outerM.color.setHex(st.boost?0x1e7bff:0xff6a00);coreM.color.setHex(st.boost?0xd6f4ff:0xffe680);
-  flames.forEach(f=>{f.visible=power>0;f.scale.set(1+power*.5,1+power*.5,(.5+power*1.2)*(.75+Math.random()*.5));});
+  fire.visible=sparks.visible=power>0;
+  fireMat.uniforms.blue.value=st.boost?1:0;fireMat.uniforms.time.value=clock%100;
+  fireMat.uniforms.px.value=innerHeight*renderer.getPixelRatio()/(2*Math.tan(camera.fov*Math.PI/360));
   if(!dt)return;
-  let spawn=Math.round(power*5);
-  spVel.forEach((q,i)=>{const j=i*3;
-    if(q.life>0){q.life-=dt;q.y-=9*dt;spPos[j]+=q.x*dt;spPos[j+1]=Math.max(.08,spPos[j+1]+q.y*dt);spPos[j+2]+=q.z*dt;if(q.life<=0)spPos[j+1]=-99;}
-    else if(spawn>0){spawn--;q.life=.15+Math.random()*.3;q.x=(Math.random()-.5)*3;q.y=Math.random()*2.5-.5;q.z=-(5+Math.random()*10);
-      spPos[j]=Math.random()<.5?-.22:.22;spPos[j+1]=.56;spPos[j+2]=-2.4;}
+  const puff=.8+.2*Math.sin(clock*43)*Math.sin(clock*27)+Math.random()*.15;
+  fAcc+=dt*(power>0?900:0);let born=Math.min(FN,Math.floor(fAcc));fAcc-=Math.floor(fAcc);
+  const make=born;
+  while(born>0){const q=fP[fNext],side=fNext&1?.22:-.22,r=Math.random();fNext=(fNext+1)%FN;born--;
+    q.life=(.08+Math.random()*.12)*(.6+power*.45)*puff;
+    q.x=side+(Math.random()-.5)*.07;q.y=.56+(Math.random()-.5)*.07;q.z=-2.36;
+    q.vx=(Math.random()-.5)*1.3;q.vy=(Math.random()-.5)*1.1;q.vz=-(11+r*9)*(.75+power*.3);
+    q.sz=(.26+Math.random()*.16)*(.8+power*.3);
+    q.age=dt*born/Math.max(1,make);q.x+=q.vx*q.age;q.y+=q.vy*q.age;q.z+=q.vz*q.age;q.fresh=true;}
+  fP.forEach((q,i)=>{const j=i*3;
+    if(q.fresh)q.fresh=false;else if(q.age<q.life){q.age+=dt;q.vy+=5*dt;q.vz*=Math.max(0,1-3*dt);q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;}
+    const t=power>0?Math.min(1,q.age/q.life):1;
+    fPos[j]=q.x;fPos[j+1]=q.y;fPos[j+2]=q.z;fData[j]=t;fData[j+1]=q.sz*(.75+1.5*Math.min(t,.45))*(1-.55*Math.max(0,t-.45));fData[j+2]=(i*.6180339)%1;});
+  fGeo.attributes.position.needsUpdate=fGeo.attributes.d.needsUpdate=true;
+  spAcc+=dt*power*28;let spawn=Math.floor(spAcc);spAcc-=spawn;
+  spVel.forEach((q,i)=>{const j=i*6;
+    if(q.life>0){q.life-=dt;q.vy-=11*dt;q.x+=q.vx*dt;q.y=Math.max(.05,q.y+q.vy*dt);q.z+=q.vz*dt;}
+    else if(spawn>0){spawn--;q.life=.12+Math.random()*.28;q.x=Math.random()<.5?-.22:.22;q.y=.56;q.z=-2.5;
+      q.vx=(Math.random()-.5)*4;q.vy=Math.random()*3-.8;q.vz=-(7+Math.random()*9);}
+    if(q.life>0){spPos[j]=q.x;spPos[j+1]=q.y;spPos[j+2]=q.z;spPos[j+3]=q.x-q.vx*.022;spPos[j+4]=q.y-q.vy*.022;spPos[j+5]=q.z-q.vz*.022;}
+    else spPos[j+1]=spPos[j+4]=-99;
   });
   spGeo.attributes.position.needsUpdate=true;
 }
