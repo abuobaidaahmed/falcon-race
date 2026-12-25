@@ -256,6 +256,29 @@ const player=makeCar(0xeef0f2,'77',true);scene.add(player);
 const shell=new THREE.Group(),shadow=player.children[player.children.length-1];
 player.children.filter(c=>c!==shadow&&!c.children.length).forEach(c=>shell.add(c));player.add(shell);
 let lean=0;
+/* exhaust flames and sparks, stronger with speed */
+const flameGeo=new THREE.ConeGeometry(1,1,10,1,true);flameGeo.translate(0,.5,0);flameGeo.rotateX(-Math.PI/2);
+const flameMat=(c,o)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false,side:THREE.DoubleSide});
+const outerM=flameMat(0xff6a00,.8),coreM=flameMat(0xffe680,.95);
+const flames=[-.22,.22].map(x=>{const g=new THREE.Group(),o=new THREE.Mesh(flameGeo,outerM),c=new THREE.Mesh(flameGeo,coreM);
+  o.scale.set(.17,.17,1);c.scale.set(.085,.085,.62);g.add(o,c);g.position.set(x,.56,-2.34);g.visible=false;shell.add(g);return g;});
+const SP=140,spPos=new Float32Array(SP*3).fill(-99),spVel=[...Array(SP)].map(()=>({x:0,y:0,z:0,life:0}));
+const spGeo=new THREE.BufferGeometry();spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));
+const sparks=new THREE.Points(spGeo,new THREE.PointsMaterial({color:0xffb52e,size:.11}));sparks.frustumCulled=false;player.add(sparks);
+function exhaust(dt){
+  const kmh=Math.abs(st.v)*3.6,live=st.mode==='play'||st.mode==='end'||st.mode==='pause';
+  let power=live?Math.max(0,Math.min(1,(kmh-220)/230)):0;if(live&&st.boost)power=1.5;
+  outerM.color.setHex(st.boost?0x1e7bff:0xff6a00);coreM.color.setHex(st.boost?0xd6f4ff:0xffe680);
+  flames.forEach(f=>{f.visible=power>0;f.scale.set(.7+power*.45,.7+power*.45,(.25+power*1.1)*(.75+Math.random()*.5));});
+  if(!dt)return;
+  let spawn=Math.round(power*5);
+  spVel.forEach((q,i)=>{const j=i*3;
+    if(q.life>0){q.life-=dt;q.y-=9*dt;spPos[j]+=q.x*dt;spPos[j+1]=Math.max(.08,spPos[j+1]+q.y*dt);spPos[j+2]+=q.z*dt;if(q.life<=0)spPos[j+1]=-99;}
+    else if(spawn>0){spawn--;q.life=.15+Math.random()*.3;q.x=(Math.random()-.5)*3;q.y=Math.random()*2.5-.5;q.z=-(5+Math.random()*10);
+      spPos[j]=Math.random()<.5?-.22:.22;spPos[j+1]=.56;spPos[j+2]=-2.4;}
+  });
+  spGeo.attributes.position.needsUpdate=true;
+}
 const RC=[0xc8102e,0x1f6feb,0xffb000,0x10a36a,0x7b3fe4,0xff5a1f,0x00a7b5,0xd6337f,0x8a1538,0x333a46,0x9bbf1f];
 const rivals=RC.map((c,i)=>{const m=makeCar(c,String(i+2),false);scene.add(m);return{m,d:0,lane:0,v:0,max:0};});
 /* nitro orbs */
@@ -466,6 +489,7 @@ function view(dt){
   player.position.set(st.x,0,st.z);player.rotation.y=st.h+st.steer*.12*moving;
   player.wheels.forEach(w=>w.rotation.x+=st.v*dt/.42);
   player.front.forEach(f=>f.rotation.y=st.steer*.35);
+  exhaust(dt);
   const fx=Math.sin(st.h),fz=Math.cos(st.h),k=Math.abs(st.v)/139;
   player.visible=true;
   if(st.mode==='menu'){
