@@ -57,7 +57,7 @@ body.tilt #bl,body.tilt #br{display:none!important}
 <button class="tb" id="bg" aria-label="بنزين">▲</button><button class="tb" id="bb" aria-label="فرامل">▼</button>
 <button class="tb" id="bn" aria-label="نيترو">🔥</button>
 <div id="menu">
-  <div><h1>سباق <span>الصقر 500</span></h1><p>حلبة طويلة · لفتان · ١١ منافساً · LUMIX AI · 🔥 v3</p></div>
+  <div><h1>سباق <span>الصقر 500</span></h1><p>حلبة طويلة · لفتان · ١١ منافساً · LUMIX AI · 🔥 v4</p></div>
   <div>
     <div id="keys" dir="ltr">
       <div><kbd>↑</kbd> <kbd>W</kbd> Throttle</div>
@@ -86,7 +86,7 @@ const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xf0c9a0,250,1500);
 const camera=new THREE.PerspectiveCamera(62,1,.3,6000);
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  const w=Math.min(420,innerWidth-16);$('dash').style.width=w+'px';}
+  const w=Math.min(420,innerWidth-16,Math.max(230,innerHeight*.72));$('dash').style.width=w+'px';}
 addEventListener('resize',resize);resize();
 
 /* ---- sky & light ---- */
@@ -505,6 +505,21 @@ function view(dt){
     camera.fov=(narrow?72:60)+k*14+(st.boost?6:0);
   }
   camera.lookAt(look);if(st.mode!=='menu'&&st.cam!==2)camera.rotateZ(-lean*.4);camera.updateProjectionMatrix();sky.position.copy(camera.position);
+  liftCar();
+}
+/* shift the picture up so the dashboard never hides the exhaust flames */
+let lift=0;const tail=new THREE.Vector3();
+function liftCar(){
+  camera.clearViewOffset();
+  let want=0;
+  if(st.mode!=='menu'&&st.cam===0){
+    const top=$('dash').getBoundingClientRect().top;
+    if(top>0){camera.updateMatrixWorld();player.updateMatrixWorld(true);
+      shell.localToWorld(tail.set(0,.45,-4)).project(camera);
+      want=Math.max(0,Math.min(innerHeight*.45,(1-tail.y)/2*innerHeight+14-top));}
+  }
+  lift+=(want-lift)*.2;
+  if(lift>1)camera.setViewOffset(innerWidth,innerHeight,0,lift,innerWidth,innerHeight);
 }
 const dg=$('dash').getContext('2d'),mg=$('map').getContext('2d');
 const mb=P.reduce((m,p)=>Math.max(m,Math.abs(p.x),Math.abs(p.z)),0),mp=v=>130+v*118/mb;
