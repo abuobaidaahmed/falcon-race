@@ -57,7 +57,7 @@ body.tilt #bl,body.tilt #br{display:none!important}
 <button class="tb" id="bg" aria-label="بنزين">▲</button><button class="tb" id="bb" aria-label="فرامل">▼</button>
 <button class="tb" id="bn" aria-label="نيترو">🔥</button>
 <div id="menu">
-  <div><h1>سباق <span>الصقر 500</span></h1><p>حلبة طويلة · لفتان · ١١ منافساً · LUMIX AI</p></div>
+  <div><h1>سباق <span>الصقر 500</span></h1><p>حلبة طويلة · لفتان · ١١ منافساً · LUMIX AI · 🔥 v3</p></div>
   <div>
     <div id="keys" dir="ltr">
       <div><kbd>↑</kbd> <kbd>W</kbd> Throttle</div>
@@ -264,12 +264,12 @@ const flames=[-.22,.22].map(x=>{const g=new THREE.Group(),o=new THREE.Mesh(flame
   o.scale.set(.17,.17,1);c.scale.set(.085,.085,.62);g.add(o,c);g.position.set(x,.56,-2.34);g.visible=false;shell.add(g);return g;});
 const SP=140,spPos=new Float32Array(SP*3).fill(-99),spVel=[...Array(SP)].map(()=>({x:0,y:0,z:0,life:0}));
 const spGeo=new THREE.BufferGeometry();spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));
-const sparks=new THREE.Points(spGeo,new THREE.PointsMaterial({color:0xffb52e,size:.11}));sparks.frustumCulled=false;player.add(sparks);
+const sparks=new THREE.Points(spGeo,new THREE.PointsMaterial({color:0xffb52e,size:.17}));sparks.frustumCulled=false;player.add(sparks);
 function exhaust(dt){
   const kmh=Math.abs(st.v)*3.6,live=st.mode==='play'||st.mode==='end'||st.mode==='pause';
-  let power=live?Math.max(0,Math.min(1,(kmh-220)/230)):0;if(live&&st.boost)power=1.5;
+  let power=live?Math.max(0,Math.min(1,(kmh-120)/260)):0;if(live&&power>0)power+=.25;if(live&&st.boost)power=1.8;
   outerM.color.setHex(st.boost?0x1e7bff:0xff6a00);coreM.color.setHex(st.boost?0xd6f4ff:0xffe680);
-  flames.forEach(f=>{f.visible=power>0;f.scale.set(.7+power*.45,.7+power*.45,(.25+power*1.1)*(.75+Math.random()*.5));});
+  flames.forEach(f=>{f.visible=power>0;f.scale.set(1+power*.5,1+power*.5,(.5+power*1.2)*(.75+Math.random()*.5));});
   if(!dt)return;
   let spawn=Math.round(power*5);
   spVel.forEach((q,i)=>{const j=i*3;
